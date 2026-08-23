@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>SOU Burn Tracker</title>
+    <!-- Modern Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+    <!-- Ethers.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/ethers/5.7.2/ethers.umd.min.js"></script>
+
+    <style>
+        :root {
+            --bg-base: #090a0f;
+            --card-bg: linear-gradient(145deg, rgba(26, 30, 44, 0.8), rgba(13, 15, 22, 0.9));
+            --primary: #ff3333;
+            --primary-glow: rgba(255, 51, 51, 0.5);
+            --text-main: #e2e8f0;
+            --text-muted: #8b949e;
+            --bar-bg: #161925;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--bg-base);
+            /* Fondo con un brillo radial más pronunciado */
+            background-image: radial-gradient(circle at 50% -20%, #3a1515 0%, var(--bg-base) 70%);
+            color: var(--text-main);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .tracker-card {
+            background: var(--card-bg);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border-radius: 28px;
+            padding: 45px 30px;
+            width: 100%;
+            max-width: 440px;
+            /* Sombras multicapa para efecto 3D */
+            box-shadow: 
+                0 25px 50px -12px rgba(0, 0, 0, 0.7), 
+                0 0 0 1px rgba(255, 255, 255, 0.05) inset,
+                0 0 30px rgba(255, 51, 51, 0.05);
+            text-align: center;
+            position: relative;
+            overflow: hidden;
+        }
+
+        /* Animación flotante súper ligera para el logo */
+        @keyframes float {
+            0% { transform: translateY(0px); }
+            50% { transform: translateY(-8px); }
+            100% { transform: translateY(0px); }
+        }
+
+        .logo-container {
+            position: relative;
+            width: 115px;
+            height: 115px;
+            margin: 0 auto 30px auto;
+            animation: float 4s ease-in-out infinite;
+        }
+
+        /* Aura brillante detrás del logo */
+        .logo-container::after {
+            content: '';
+            position: absolute;
+            top: 50%; left: 50%;
+            transform: translate(-50%, -50%);
+            width: 100%; height: 100%;
+            border-radius: 50%;
+            background: var(--primary);
+            filter: blur(25px);
+            opacity: 0.4;
+            z-index: 0;
+        }
+
+        .logo {
+            width: 100%;
+            height: 100%;
+            border-radius: 50%;
+            object-fit: cover;
+            position: relative;
+            z-index: 2;
+            border: 2px solid rgba(255, 255, 255, 0.1);
+            box-shadow: 0 10px 20px rgba(0,0,0,0.5);
+        }
+
+        .spinner-ring {
+            position: absolute;
+            top: -10px; left: -10px; right: -10px; bottom: -10px;
+            border: 3px solid transparent;
+            border-top-color: var(--primary);
+            border-right-color: #ff8a8a;
+            border-radius: 50%;
+            animation: spin 1s cubic-bezier(0.68, -0.55, 0.265, 1.55) infinite;
+            z-index: 1;
+            transition: opacity 0.5s ease;
+        }
+
+        @keyframes spin { 100% { transform: rotate(360deg); } }
+
+        h1 {
+            font-family: 'Space Grotesk', sans-serif;
+            font-size: 28px;
+            font-weight: 700;
+            letter-spacing: 1.5px;
+            margin-bottom: 8px;
+            background: linear-gradient(135deg, #ffffff 30%, #ff6b6b 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            text-shadow: 0 2px 10px rgba(255, 51, 51, 0.2);
+        }
+
+        .subtitle {
+            font-size: 12px;
+            color: var(--text-muted);
+            letter-spacing: 3px;
+            text-transform: uppercase;
+            margin-bottom: 35px;
+            font-weight: 600;
+        }
+
+        /* Loading Terminal UI */
+        .loading-terminal {
+            font-family: 'Space Grotesk', monospace;
+            font-size: 14px;
+            color: var(--primary);
+            min-height: 160px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .pulse-text { animation: pulse 1.5s infinite; }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; text-shadow: 0 0 10px var(--primary-glow); }
+            50% { opacity: 0.4; text-shadow: none; }
+        }
+
+        .data-container {
+            display: none;
+            opacity: 0;
+            transition: opacity 0.8s ease-in-out;
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 18px;
+            margin-bottom: 30px;
+        }
+
+        .stat-box {
+            background: rgba(0, 0, 0, 0.4);
+            border: 1px solid rgba(255, 255, 255, 0.03);
+            border-radius: 20px;
+            padding: 20px 10px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            transition: transform 0.3s ease, border-color 0.3s ease, box-shadow 0.3s ease;
+            box-shadow: inset 0 2px 10px rgba(0,0,0,0.5);
+        }
+
+        /* Hover effect para interactividad en PC */
+        .stat-box:hover {
+            transform: translateY(-5px);
+            border-color: rgba(255, 51, 51, 0.2);
+            box-shadow: 0 10px 20px rgba(0,0,0,0.4), inset 0 2px 10px rgba(0,0,0,0.5);
+        }
+
+        .stat-label {
+            font-size: 11px;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            letter-spacing: 1.5px;
+            font-weight: 600;
+        }
+
+        .stat-value {
+            font-family: 'Space Grotesk', monospace;
+            font-size: 20px;
+            font-weight: 700;
+            color: #fff;
+            text-shadow: 0 2px 4px rgba(0,0,0,0.5);
+        }
+
+        .progress-wrapper {
+            text-align: left;
+            margin-bottom: 35px;
+            background: rgba(0, 0, 0, 0.2);
+            padding: 20px;
+            border-radius: 20px;
+            border: 1px solid rgba(255,255,255,0.02);
+        }
+
+        .progress-header {
+            display: flex;
+            justify-content: space-between;
+            font-size: 12px;
+            color: var(--text-muted);
+            margin-bottom: 12px;
+            text-transform: uppercase;
+            letter-spacing: 1.5px;
+            font-weight: 600;
+        }
+
+        .progress-percentage {
+            font-family: 'Space Grotesk', monospace;
+            color: #ff4d4d;
+            font-weight: 800;
+            font-size: 14px;
+            text-shadow: 0 0 10px rgba(255, 77, 77, 0.4);
+        }
+
+        .progress-bar-bg {
+            width: 100%;
+            height: 10px;
+            background-color: var(--bar-bg);
+            border-radius: 20px;
+            overflow: hidden;
+            border: 1px solid rgba(255,255,255,0.05);
+            box-shadow: inset 0 3px 6px rgba(0,0,0,0.8);
+        }
+
+        .progress-fill {
+            height: 100%;
+            width: 0%;
+            background: linear-gradient(90deg, #8a1414, var(--primary), #ff8a8a);
+            border-radius: 20px;
+            transition: width 2s cubic-bezier(0.22, 1, 0.36, 1);
+            box-shadow: 0 0 15px var(--primary-glow);
+        }
+
+        .btn {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 100%;
+            padding: 18px;
+            background: linear-gradient(145deg, rgba(255, 51, 51, 0.15), rgba(255, 51, 51, 0.05));
+            color: #fff;
+            text-decoration: none;
+            border-radius: 16px;
+            font-weight: 600;
+            font-size: 15px;
+            letter-spacing: 0.5px;
+            border: 1px solid rgba(255, 51, 51, 0.3);
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            backdrop-filter: blur(5px);
+        }
+
+        .btn:hover {
+            background: var(--primary);
+            color: #fff;
+            box-shadow: 0 10px 25px var(--primary-glow);
+            transform: translateY(-3px);
+            border-color: var(--primary);
+        }
+    </style>
+</head>
+<body>
+
+    <div class="tracker-card">
+        
+        <div class="logo-container">
+            <img src="logo.jpg" alt="SOU Logo" class="logo" id="token-logo" 
+                 onerror="this.onerror=null; this.src='logo.png'; setTimeout(() => { if(this.naturalHeight === 0) this.src='https://via.placeholder.com/150/090a0f/ff3333?text=SOU' }, 100);">
+            <div class="spinner-ring" id="spinner"></div>
+        </div>
+        
+        <h1>SOU BURN TRACKER</h1>
+        <p class="subtitle">Live On-Chain Metrics</p>
+
+        <!-- Loading State -->
+        <div class="loading-terminal" id="loading-ui">
+            <div id="status-text" class="pulse-text">INITIALIZING PROTOCOL...</div>
+            <div style="font-size: 11px; color: #666; margin-top: 5px; letter-spacing: 1px;">AWAITING BLOCKCHAIN NODES</div>
+        </div>
+
+        <!-- Data State -->
+        <div class="data-container" id="data-ui">
+            <div class="stats-grid">
+                <div class="stat-box">
+                    <span class="stat-label">Initial Supply</span>
+                    <span class="stat-value">1,000,000,000</span>
+                </div>
+                <div class="stat-box">
+                    <span class="stat-label">Total Burned</span>
+                    <span class="stat-value" id="burned-tokens">0</span>
+                </div>
+            </div>
+
+            <div class="progress-wrapper">
+                <div class="progress-header">
+                    <span>Burn Progress</span>
+                    <span class="progress-percentage" id="burn-percentage">0.00%</span>
+                </div>
+                <div class="progress-bar-bg">
+                    <div class="progress-fill" id="progress-bar"></div>
+                </div>
+            </div>
+
+            <a href="https://bscscan.com/token/0xb65bd36fef84ebc5114cfd803a4f25b2b57f7777" target="_blank" class="btn">
+                Verify on BscScan
+            </a>
+        </div>
+    </div>
+
+    <script>
+        // Token Configuration
+        const CONTRACT_ADDRESS = "0xb65bd36fef84ebc5114cfd803a4f25b2b57f7777";
+        const INITIAL_SUPPLY = 1000000000;
+        const BURN_WALLETS = [
+            "0x7ee73869BD50083b636352A7B1BBcD8e3E8D0e72",
+            "0x000000000000000000000000000000000000dEaD"
+        ];
+        
+        // Multiple high-speed public BSC RPCs
+        const RPC_ENDPOINTS = [
+            "https://bsc-dataseed.binance.org/",
+            "https://bsc-dataseed1.defibit.io/",
+            "https://bsc-dataseed1.ninicoin.io/",
+            "https://rpc.ankr.com/bsc"
+        ];
+
+        const ERC20_ABI = [
+            "function balanceOf(address owner) view returns (uint256)",
+            "function decimals() view returns (uint8)"
+        ];
+
+        const updateStatus = (text) => {
+            document.getElementById('status-text').innerText = text;
+        };
+
+        const animateValue = (obj, start, end, duration) => {
+            let startTimestamp = null;
+            const step = (timestamp) => {
+                if (!startTimestamp) startTimestamp = timestamp;
+                const progress = Math.min((timestamp - startTimestamp) / duration, 1);
+                const easeProgress = progress * (2 - progress); 
+                const current = Math.floor(easeProgress * (end - start) + start);
+                obj.innerHTML = new Intl.NumberFormat('en-US').format(current);
+                if (progress < 1) {
+                    window.requestAnimationFrame(step);
+                } else {
+                    obj.innerHTML = new Intl.NumberFormat('en-US').format(end);
+                }
+            };
+            window.requestAnimationFrame(step);
+        };
+
+        async function initDashboard() {
+            try {
+                updateStatus("SYNCING WITH BSC NODES...");
+                
+                const fetchFromNode = async (rpcUrl) => {
+                    const provider = new ethers.providers.JsonRpcProvider(rpcUrl);
+                    const contract = new ethers.Contract(CONTRACT_ADDRESS, ERC20_ABI, provider);
+                    
+                    const [decimals, bal1, bal2] = await Promise.all([
+                        contract.decimals(),
+                        contract.balanceOf(BURN_WALLETS[0]),
+                        contract.balanceOf(BURN_WALLETS[1])
+                    ]);
+                    
+                    return { decimals, bal1, bal2 };
+                };
+
+                const onChainData = await Promise.any(RPC_ENDPOINTS.map(fetchFromNode));
+
+                updateStatus("INDEXING BLOCKCHAIN DATA...");
+
+                const totalBurnedBig = onChainData.bal1.add(onChainData.bal2);
+                const totalBurnedFormatted = ethers.utils.formatUnits(totalBurnedBig, onChainData.decimals);
+                const burnedNumber = parseFloat(totalBurnedFormatted);
+                const burnPercentage = (burnedNumber / INITIAL_SUPPLY) * 100;
+
+                setTimeout(() => {
+                    document.getElementById('spinner').style.opacity = '0';
+                    document.getElementById('loading-ui').style.display = 'none';
+                    
+                    const dataUi = document.getElementById('data-ui');
+                    dataUi.style.display = 'block';
+                    
+                    void dataUi.offsetWidth; 
+                    dataUi.style.opacity = '1';
+
+                    animateValue(document.getElementById('burned-tokens'), 0, burnedNumber, 2000);
+                    
+                    document.getElementById('burn-percentage').innerText = burnPercentage.toFixed(2) + "%";
+                    
+                    setTimeout(() => {
+                        document.getElementById('progress-bar').style.width = Math.min(burnPercentage, 100) + "%";
+                    }, 100);
+
+                }, 800);
+
+            } catch (error) {
+                console.error("All RPCs failed:", error);
+                updateStatus("ERROR: NETWORK UNREACHABLE");
+                document.getElementById('status-text').style.color = "#ff3333";
+            }
+        }
+
+        window.onload = initDashboard;
+    </script>
+</body>
+</html>
